@@ -3,16 +3,18 @@ from sqlalchemy import select
 
 from app.models.user import User
 
+pytestmark = pytest.mark.anyio
+
 URL = "/api/v1/users"
 
 
-def register(client, email="alice@example.com", password="secret123"):
+async def register(client, email="alice@example.com", password="secret123"):
     """Helper: register a user through the API and return the response."""
-    return client.post(URL, json={"email": email, "password": password})
+    return await client.post(URL, json={"email": email, "password": password})
 
 
-def test_register_user(client):
-    response = register(client)
+async def test_register_user(client):
+    response = await register(client)
 
     assert response.status_code == 201
     data = response.json()
@@ -22,34 +24,34 @@ def test_register_user(client):
     assert "created_at" in data
 
 
-def test_register_response_has_no_password(client):
-    response = register(client)
+async def test_register_response_has_no_password(client):
+    response = await register(client)
 
     data = response.json()
     assert "password" not in data
     assert "hashed_password" not in data
 
 
-def test_password_is_stored_hashed(client, db):
-    register(client, password="secret123")
+async def test_password_is_stored_hashed(client, db):
+    await register(client, password="secret123")
 
-    user = db.scalar(select(User).where(User.email == "alice@example.com"))
+    user = await db.scalar(select(User).where(User.email == "alice@example.com"))
 
     assert user is not None
     assert user.hashed_password != "secret123"
     assert user.hashed_password.startswith("$argon2")
 
 
-def test_email_is_stored_lowercase(client):
-    response = register(client, email="Alice@Example.COM")
+async def test_email_is_stored_lowercase(client):
+    response = await register(client, email="Alice@Example.COM")
 
     assert response.json()["email"] == "alice@example.com"
 
 
-def test_duplicate_email_returns_409(client):
-    register(client)
+async def test_duplicate_email_returns_409(client):
+    await register(client)
 
-    response = register(client)
+    response = await register(client)
 
     assert response.status_code == 409
     assert response.json() == {
@@ -57,10 +59,10 @@ def test_duplicate_email_returns_409(client):
     }
 
 
-def test_duplicate_email_different_case_returns_409(client):
-    register(client, email="alice@example.com")
+async def test_duplicate_email_different_case_returns_409(client):
+    await register(client, email="alice@example.com")
 
-    response = register(client, email="ALICE@example.com")
+    response = await register(client, email="ALICE@example.com")
 
     assert response.status_code == 409
 
@@ -76,13 +78,13 @@ def test_duplicate_email_different_case_returns_409(client):
         {"email": "alice@example.com", "password": "x" * 129},  # over 128 characters
     ],
 )
-def test_register_invalid_body_returns_422(client, body):
-    response = client.post(URL, json=body)
+async def test_register_invalid_body_returns_422(client, body):
+    response = await client.post(URL, json=body)
 
     assert response.status_code == 422
 
 
-def test_password_with_8_characters_is_allowed(client):
-    response = register(client, password="x" * 8)
+async def test_password_with_8_characters_is_allowed(client):
+    response = await register(client, password="x" * 8)
 
     assert response.status_code == 201

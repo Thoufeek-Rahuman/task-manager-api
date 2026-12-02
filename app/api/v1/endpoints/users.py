@@ -8,8 +8,8 @@ router = APIRouter(prefix="/users", tags=["Users"])
 
 
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def create_user(db: SessionDep, user: UserCreate):
-    return user_service.create_user(db, user)
+async def create_user(db: SessionDep, user: UserCreate):
+    return await user_service.create_user(db, user)
 
 
 @router.get("/me", response_model=UserRead)
