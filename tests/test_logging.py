@@ -2,9 +2,10 @@ import logging
 import re
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.main import app
+
+pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture(autouse=True)
@@ -33,28 +34,28 @@ def request_lines(caplog):
 # ---------- Request logging ----------
 
 
-def test_request_is_logged_with_method_path_status_and_duration(client, caplog):
-    client.get("/api/v1/health")
+async def test_request_is_logged_with_method_path_status_and_duration(client, caplog):
+    await client.get("/api/v1/health")
 
     lines = request_lines(caplog)
     assert len(lines) == 1
     assert re.fullmatch(r"GET /api/v1/health -> 200 \(\d+ ms\)", lines[0])
 
 
-def test_error_responses_are_logged_with_their_status(auth_client, caplog):
+async def test_error_responses_are_logged_with_their_status(auth_client, caplog):
     caplog.clear()
 
-    auth_client.get("/api/v1/tasks/999999")
+    await auth_client.get("/api/v1/tasks/999999")
 
     lines = request_lines(caplog)
     assert len(lines) == 1
     assert re.fullmatch(r"GET /api/v1/tasks/999999 -> 404 \(\d+ ms\)", lines[0])
 
 
-def test_each_request_gets_its_own_line(client, caplog):
-    client.get("/api/v1/health")
-    client.get("/api/v1/health")
-    client.get("/nope")
+async def test_each_request_gets_its_own_line(client, caplog):
+    await client.get("/api/v1/health")
+    await client.get("/api/v1/health")
+    await client.get("/nope")
 
     lines = request_lines(caplog)
     assert len(lines) == 3
@@ -64,26 +65,26 @@ def test_each_request_gets_its_own_line(client, caplog):
 # ---------- Nothing sensitive in the logs ----------
 
 
-def test_query_string_is_not_logged(auth_client, caplog):
+async def test_query_string_is_not_logged(auth_client, caplog):
     caplog.clear()
 
-    auth_client.get("/api/v1/tasks", params={"limit": 5, "token": "abc123"})
+    await auth_client.get("/api/v1/tasks", params={"limit": 5, "token": "abc123"})
 
     assert "abc123" not in app_log_text(caplog)
     assert "limit=5" not in app_log_text(caplog)
     assert request_lines(caplog)[0].startswith("GET /api/v1/tasks -> 200")
 
 
-def test_passwords_and_tokens_never_reach_the_logs(client, caplog):
-    client.post(
+async def test_passwords_and_tokens_never_reach_the_logs(client, caplog):
+    await client.post(
         "/api/v1/users", json={"email": "alice@example.com", "password": "secret123"}
     )
-    login = client.post(
+    login = await client.post(
         "/api/v1/auth/login",
         data={"username": "alice@example.com", "password": "secret123"},
     )
     token = login.json()["access_token"]
-    client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {token}"})
+    await client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {token}"})
 
     logs = app_log_text(caplog)
     assert login.status_code == 200
@@ -94,8 +95,8 @@ def test_passwords_and_tokens_never_reach_the_logs(client, caplog):
     assert "Bearer" not in logs
 
 
-def test_wrong_password_attempt_is_not_logged_in_clear(client, caplog):
-    client.post(
+async def test_wrong_password_attempt_is_not_logged_in_clear(client, caplog):
+    await client.post(
         "/api/v1/auth/login",
         data={"username": "nobody@example.com", "password": "wrong-password-xyz"},
     )
@@ -119,10 +120,8 @@ def crashing_route():
     ]
 
 
-def test_crash_is_logged_with_traceback(crashing_route, caplog):
-    client = TestClient(app, raise_server_exceptions=False)
-
-    client.get("/test-crash")
+async def test_crash_is_logged_with_traceback(crashing_route, crash_client, caplog):
+    await crash_client.get("/test-crash")
 
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1
@@ -131,10 +130,10 @@ def test_crash_is_logged_with_traceback(crashing_route, caplog):
     assert "RuntimeError: secret internal detail" in caplog.text
 
 
-def test_crash_details_reach_the_log_but_not_the_client(crashing_route, caplog):
-    client = TestClient(app, raise_server_exceptions=False)
-
-    response = client.get("/test-crash")
+async def test_crash_details_reach_the_log_but_not_the_client(
+    crashing_route, crash_client, caplog
+):
+    response = await crash_client.get("/test-crash")
 
     assert "secret internal detail" in caplog.text
     assert "secret internal detail" not in response.text

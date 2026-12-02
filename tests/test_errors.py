@@ -1,7 +1,8 @@
 import pytest
-from fastapi.testclient import TestClient
 
 from app.main import app
+
+pytestmark = pytest.mark.anyio
 
 
 def assert_error_shape(response, status_code, code):
@@ -26,20 +27,22 @@ def assert_error_shape(response, status_code, code):
         ("get", "/api/v1/tasks", 401, "unauthorized"),  # no token (checked below)
     ],
 )
-def test_errors_share_one_shape(client, auth_client, method, path, status_code, code):
+async def test_errors_share_one_shape(
+    client, auth_client, method, path, status_code, code
+):
     # The 404 for a task needs a logged-in user; the 401 case needs an anonymous one.
     used = client if status_code == 401 else auth_client
 
-    response = getattr(used, method)(path)
+    response = await getattr(used, method)(path)
 
     assert_error_shape(response, status_code, code)
 
 
-def test_conflict_error_shape(client):
+async def test_conflict_error_shape(client):
     body = {"email": "alice@example.com", "password": "secret123"}
-    client.post("/api/v1/users", json=body)
+    await client.post("/api/v1/users", json=body)
 
-    response = client.post("/api/v1/users", json=body)
+    response = await client.post("/api/v1/users", json=body)
 
     assert_error_shape(response, 409, "conflict")
 
@@ -47,8 +50,8 @@ def test_conflict_error_shape(client):
 # ---------- 401 keeps its header ----------
 
 
-def test_missing_token_keeps_www_authenticate_header(client):
-    response = client.get("/api/v1/tasks")
+async def test_missing_token_keeps_www_authenticate_header(client):
+    response = await client.get("/api/v1/tasks")
 
     error = assert_error_shape(response, 401, "unauthorized")
     assert error["message"] == "Not authenticated"
@@ -58,8 +61,8 @@ def test_missing_token_keeps_www_authenticate_header(client):
 # ---------- Validation errors (422) ----------
 
 
-def test_validation_error_names_the_field(auth_client):
-    response = auth_client.post("/api/v1/tasks", json={"title": ""})
+async def test_validation_error_names_the_field(auth_client):
+    response = await auth_client.post("/api/v1/tasks", json={"title": ""})
 
     error = assert_error_shape(response, 422, "validation_error")
     assert error["message"] == "request validation failed"
@@ -68,22 +71,22 @@ def test_validation_error_names_the_field(auth_client):
     ]
 
 
-def test_validation_error_for_query_parameter(auth_client):
-    response = auth_client.get("/api/v1/tasks", params={"limit": 0})
+async def test_validation_error_for_query_parameter(auth_client):
+    response = await auth_client.get("/api/v1/tasks", params={"limit": 0})
 
     error = assert_error_shape(response, 422, "validation_error")
     assert [d["field"] for d in error["details"]] == ["query.limit"]
 
 
-def test_validation_error_lists_every_problem(client):
-    response = client.post("/api/v1/users", json={})
+async def test_validation_error_lists_every_problem(client):
+    response = await client.post("/api/v1/users", json={})
 
     error = assert_error_shape(response, 422, "validation_error")
     assert {d["field"] for d in error["details"]} == {"body.email", "body.password"}
 
 
-def test_other_errors_have_no_details(auth_client):
-    response = auth_client.get("/api/v1/tasks/999999")
+async def test_other_errors_have_no_details(auth_client):
+    response = await auth_client.get("/api/v1/tasks/999999")
 
     assert "details" not in response.json()["error"]
 
@@ -105,12 +108,9 @@ def crashing_route():
     ]
 
 
-def test_unexpected_error_returns_generic_500(crashing_route):
-    # raise_server_exceptions=False lets the test see the 500 response
-    # instead of re-raising the exception inside the test.
-    client = TestClient(app, raise_server_exceptions=False)
-
-    response = client.get("/test-crash")
+async def test_unexpected_error_returns_generic_500(crashing_route, crash_client):
+    # crash_client returns the 500 response instead of re-raising the exception.
+    response = await crash_client.get("/test-crash")
 
     assert response.status_code == 500
     assert response.json() == {
@@ -118,10 +118,8 @@ def test_unexpected_error_returns_generic_500(crashing_route):
     }
 
 
-def test_unexpected_error_does_not_leak_details(crashing_route):
-    client = TestClient(app, raise_server_exceptions=False)
-
-    response = client.get("/test-crash")
+async def test_unexpected_error_does_not_leak_details(crashing_route, crash_client):
+    response = await crash_client.get("/test-crash")
 
     assert "secret" not in response.text
     assert "RuntimeError" not in response.text

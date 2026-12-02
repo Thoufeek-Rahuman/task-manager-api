@@ -1,5 +1,5 @@
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 from app.models.task import Task
@@ -13,13 +13,16 @@ def _apply_filters(stmt, completed: bool | None, owner_id: int):
     return stmt.where(Task.user_id == owner_id)
 
 
-def count_tasks(db: Session, owner_id: int, completed: bool | None = None) -> int:
+async def count_tasks(
+    db: AsyncSession, owner_id: int, completed: bool | None = None
+) -> int:
     stmt = _apply_filters(select(func.count()).select_from(Task), completed, owner_id)
-    return db.execute(stmt).scalar_one()
+    result = await db.execute(stmt)
+    return result.scalar_one()
 
 
-def list_tasks(
-    db: Session,
+async def list_tasks(
+    db: AsyncSession,
     limit: int,
     offset: int,
     owner_id: int,
@@ -28,40 +31,45 @@ def list_tasks(
     stmt = select(Task)
     stmt = _apply_filters(stmt, completed, owner_id)
     stmt = stmt.order_by(Task.id).offset(offset).limit(limit)
-    return list(db.scalars(stmt).all())
+    result = await db.scalars(stmt)
+    return list(result.all())
 
 
-def get_task(db: Session, task_id: int, owner_id: int) -> Task:
+async def get_task(db: AsyncSession, task_id: int, owner_id: int) -> Task:
     stmt = select(Task).where(Task.id == task_id, Task.user_id == owner_id)
-    task = db.scalar(stmt)
+    task = await db.scalar(stmt)
     if task is None:
         raise NotFoundError("Task not Found")
     return task
 
 
-def create_task(db: Session, task_in: TaskCreate, owner_id: int) -> Task:
+async def create_task(db: AsyncSession, task_in: TaskCreate, owner_id: int) -> Task:
     task = Task(**task_in.model_dump(), user_id=owner_id)
     db.add(task)
-    db.commit()
+    await db.commit()
     return task
 
 
-def update_task(db: Session, task: Task, task_in: TaskCreate) -> Task:
+async def update_task(db: AsyncSession, task: Task, task_in: TaskCreate) -> Task:
     for field, value in task_in.model_dump().items():
         setattr(task, field, value)
-    db.commit()
+    await db.commit()
+    await db.refresh(task)
     return task
 
 
-def partial_update_task(db: Session, task: Task, task_in: TaskUpdate) -> Task:
+async def partial_update_task(
+    db: AsyncSession, task: Task, task_in: TaskUpdate
+) -> Task:
     for field, value in task_in.model_dump(
         exclude_unset=True, exclude_none=True
     ).items():
         setattr(task, field, value)
-    db.commit()
+    await db.commit()
+    await db.refresh(task)
     return task
 
 
-def delete_task(db: Session, task: Task) -> None:
-    db.delete(task)
-    db.commit()
+async def delete_task(db: AsyncSession, task: Task) -> None:
+    await db.delete(task)
+    await db.commit()

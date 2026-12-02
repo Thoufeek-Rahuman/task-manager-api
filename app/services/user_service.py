@@ -1,5 +1,6 @@
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.exceptions import ConflictError
 from app.core.security import hash_password, verify_password
@@ -7,25 +8,31 @@ from app.models.user import User
 from app.schemas.user import UserCreate
 
 
-def get_user_by_email(db: Session, email: str) -> User | None:
-    return db.execute(select(User).where(User.email == email.lower())).scalars().first()
+async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
+    result = await db.execute(select(User).where(User.email == email.lower()))
+    return result.scalars().first()
 
 
-def create_user(db: Session, user: UserCreate) -> User:
-    if get_user_by_email(db, user.email) is not None:
+async def create_user(db: AsyncSession, user: UserCreate) -> User:
+    if await get_user_by_email(db, user.email) is not None:
         raise ConflictError("Email already registered")
+    hashed_password = await run_in_threadpool(hash_password, user.password)
     db_user = User(
-        email=user.email.lower(), hashed_password=hash_password(user.password)
+        email=user.email.lower(),
+        hashed_password=hashed_password,
     )
     db.add(db_user)
-    db.commit()
+    await db.commit()
     return db_user
 
 
-def authenticate_user(db: Session, email: str, password: str) -> User | None:
-    user = get_user_by_email(db, email)
+async def authenticate_user(db: AsyncSession, email: str, password: str) -> User | None:
+    user = await get_user_by_email(db, email)
     if not user:
         return None
-    if not verify_password(password, user.hashed_password):
+    hashed_password = await run_in_threadpool(
+        verify_password, password, user.hashed_password
+    )
+    if not hashed_password:
         return None
     return user
