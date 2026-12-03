@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.vscode
+
+# Secrets and local settings must never end up in an image
+.env
+
+tests
+Dockerfile
+.dockerignore
