@@ -2,10 +2,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.core.exceptions import ConflictError
+from app.core.exceptions import BadRequestError, ConflictError
 from app.core.security import hash_password, verify_password
 from app.models.user import User
-from app.schemas.user import UserCreate
+from app.schemas.user import PasswordChange, UserCreate
 
 
 async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
@@ -36,3 +36,17 @@ async def authenticate_user(db: AsyncSession, email: str, password: str) -> User
     if not hashed_password:
         return None
     return user
+
+
+async def change_password(db: AsyncSession, user: User, data: PasswordChange) -> None:
+    is_old_same = await run_in_threadpool(
+        verify_password, data.current_password, user.hashed_password
+    )
+    if not is_old_same:
+        raise BadRequestError("Current password is incorrect")
+
+    if data.new_password == data.current_password:
+        raise BadRequestError("New password must be different from the current one")    
+    hashed_password = await run_in_threadpool(hash_password, data.new_password)
+    user.hashed_password = hashed_password
+    await db.commit()

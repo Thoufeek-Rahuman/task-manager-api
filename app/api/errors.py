@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 
 STATUS_CODES = {
     401: "unauthorized",
@@ -39,6 +39,12 @@ async def not_found_handler(request: Request, exc: NotFoundError) -> JSONRespons
 
 async def conflict_handler(request: Request, exc: ConflictError) -> JSONResponse:
     return error_response(status.HTTP_409_CONFLICT, "conflict", exc.message)
+
+
+async def badrequest_exception_handler(
+    request: Request, exc: BadRequestError
+) -> JSONResponse:
+    return error_response(status.HTTP_400_BAD_REQUEST, "bad_request", exc.message)
 
 
 async def http_exception_handler(
@@ -79,4 +85,5 @@ def register_exception_handler(app: FastAPI) -> None:
     app.exception_handler(ConflictError)(conflict_handler)
     app.exception_handler(StarletteHTTPException)(http_exception_handler)
     app.exception_handler(RequestValidationError)(validation_handler)
+    app.exception_handler(BadRequestError)(badrequest_exception_handler)
     app.exception_handler(Exception)(unhandled_exception_handler)
