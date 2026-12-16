@@ -46,7 +46,8 @@ async def change_password(db: AsyncSession, user: User, data: PasswordChange) ->
         raise BadRequestError("Current password is incorrect")
 
     if data.new_password == data.current_password:
-        raise BadRequestError("New password must be different from the current one")    
+        raise BadRequestError("New password must be different from the current one")
     hashed_password = await run_in_threadpool(hash_password, data.new_password)
     user.hashed_password = hashed_password
+    user.token_version += 1
     await db.commit()

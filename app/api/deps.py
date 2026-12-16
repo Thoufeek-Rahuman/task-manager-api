@@ -22,14 +22,19 @@ credentials_exception = HTTPException(
 async def get_current_user(
     db: SessionDep, token: Annotated[str, Depends(oauth2_scheme)]
 ) -> User:
-    user_id = decode_access_token(token)
+    data = decode_access_token(token)
 
-    if not user_id:
+    if not data:
         raise credentials_exception
 
-    user = await db.get(User, int(user_id))
+    if not data.user_id.isdigit():
+        raise credentials_exception
+    user = await db.get(User, int(data.user_id))
     if not user:
         raise credentials_exception
+
+    if user.token_version != data.version:
+        raise credentials_exception    
 
     if not user.is_active:
         raise HTTPException(

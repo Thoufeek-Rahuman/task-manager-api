@@ -61,9 +61,7 @@ async def test_password_is_stored_as_a_new_argon2_hash(auth_client, db):
     assert NEW not in after.hashed_password
 
 
-async def test_only_the_current_users_password_changes(
-    auth_client, other_user_headers
-):
+async def test_only_the_current_users_password_changes(auth_client, other_user_headers):
     await change(auth_client)
 
     other = await login(auth_client, OLD, email="other@example.com")
@@ -95,7 +93,9 @@ async def test_new_password_equal_to_the_current_one_returns_400(auth_client):
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "bad_request"
-    assert "same" in response.json()["error"]["message"].lower()
+    assert response.json()["error"]["message"] == (
+        "New password must be different from the current one"
+    )
 
 
 async def test_new_password_that_is_too_short_returns_422(auth_client):
