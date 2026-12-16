@@ -10,3 +10,7 @@ class NotFoundError(AppError):
 
 class ConflictError(AppError):
     pass
+
+
+class BadRequestError(AppError):
+    pass

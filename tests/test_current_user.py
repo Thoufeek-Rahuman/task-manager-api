@@ -81,7 +81,7 @@ async def test_expired_token_returns_401(auth_client):
 
 
 async def test_token_for_deleted_user_returns_401(client):
-    token = create_access_token("999999")
+    token = create_access_token("999999", 0)
 
     response = await client.get(ME_URL, headers=bearer(token))
 

@@ -12,7 +12,9 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 
 
 @router.post("/login", response_model=Token)
-async def login(db: SessionDep, form_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
+async def login(
+    db: SessionDep, form_data: Annotated[OAuth2PasswordRequestForm, Depends()]
+):
     user = await authenticate_user(db, form_data.username, form_data.password)
     if not user:
         raise HTTPException(
@@ -26,5 +28,5 @@ async def login(db: SessionDep, form_data: Annotated[OAuth2PasswordRequestForm, 
             status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user"
         )
 
-    access_token = create_access_token(str(user.id))
+    access_token = create_access_token(str(user.id), int(user.token_version))
     return {"access_token": access_token, "token_type": "bearer"}
